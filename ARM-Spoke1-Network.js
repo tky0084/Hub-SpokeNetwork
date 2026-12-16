@@ -2,35 +2,54 @@
     "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
     "contentVersion": "1.0.0.0",
     "parameters": {
-        "routeTables_rt_Spoke1_prod_default_01_name": {
-            "defaultValue": "rt-Spoke1-prod-default-01",
+        "spokevnet_name": {
+            "defaultValue": "vnet-spoke-prod-network-01",
             "type": "String"
         },
-        "virtualMachines_vm_spoke1_prod_Public_01_name": {
-            "defaultValue": "vm-spoke1-prod-Public-01",
+        "SpokevnetAddressPrefix": {
+          "type": "string",
+          "defaultValue": "10.0.2.0/24",
+            "metadata": {
+              "description": "CIDRは/24としてください"
+            }
+        },
+        "vm_name": {
+            "defaultValue": "vmSpoke01",
             "type": "String"
         },
         "adminUsername": { "type": "string" },
         "adminPassword": { "type": "securestring" },
-        "virtualNetworks_vnet_Spoke1_prod_network_01_name": {
-            "defaultValue": "vnet-Spoke1-prod-network-01",
+
+        "networkInterfaces_name": {
+            "defaultValue": "vmSpoke01420",
             "type": "String"
         },
-        "networkInterfaces_vm_spoke1_prod_public_01420_name": {
-            "defaultValue": "vm-spoke1-prod-public-01420",
+        "nsg_name": {
+            "defaultValue": "vmSpoke01-nsg",
             "type": "String"
         },
-        "networkSecurityGroups_vm_spoke1_prod_Public_01_nsg_name": {
-            "defaultValue": "vm-spoke1-prod-Public-01-nsg",
+        "routeTables_name": {
+            "defaultValue": "rt-spoke-prod-default-01",
+            "type": "String"
+        },
+        "routeTablesNexthopIpaddress": {
+            "defaultValue": "10.0.0.4",
             "type": "String"
         }
     },
-    "variables": {},
+    "variables": {
+      "Spokeoctets": "[split(parameters('SpokevnetAddressPrefix'), '.')]",
+      "Spokeoctet1": "[variables('Spokeoctets')[0]]",
+      "Spokeoctet2": "[variables('Spokeoctets')[1]]",
+      "Spokeoctet3": "[variables('Spokeoctets')[2]]",
+      "Spokeoctet4": "[variables('Spokeoctets')[3]]",
+      "SpokeIPbase": "[concat(variables('Spokeoctet1'), '.', variables('Spokeoctet2'), '.', variables('Spokeoctet3'))]"
+    },
     "resources": [
         {
             "type": "Microsoft.Network/networkSecurityGroups",
             "apiVersion": "2024-07-01",
-            "name": "[parameters('networkSecurityGroups_vm_spoke1_prod_Public_01_nsg_name')]",
+            "name": "[parameters('nsg_name')]",
             "location": "japaneast",
             "properties": {
                 "securityRules": []
@@ -39,14 +58,14 @@
         {
             "type": "Microsoft.Network/routeTables",
             "apiVersion": "2024-07-01",
-            "name": "[parameters('routeTables_rt_Spoke1_prod_default_01_name')]",
+            "name": "[parameters('routeTables_name')]",
             "location": "japaneast",
             "properties": {
                 "disableBgpRoutePropagation": true,
                 "routes": [
                     {
                         "name": "default",
-                        "id": "[resourceId('Microsoft.Network/routeTables/routes', parameters('routeTables_rt_Spoke1_prod_default_01_name'), 'default')]",
+                        "id": "[resourceId('Microsoft.Network/routeTables/routes', parameters('routeTables_name'), 'default')]",
                         "properties": {
                             "addressPrefix": "0.0.0.0/0",
                             "nextHopType": "VirtualAppliance",
@@ -60,10 +79,10 @@
         {
             "type": "Microsoft.Compute/virtualMachines",
             "apiVersion": "2024-11-01",
-            "name": "[parameters('virtualMachines_vm_spoke1_prod_Public_01_name')]",
+            "name": "[parameters('vm_name')]",
             "location": "japaneast",
             "dependsOn": [
-                "[resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaces_vm_spoke1_prod_public_01420_name'))]"
+                "[resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaces_name'))]"
             ],
             "properties": {
                 "hardwareProfile": {
@@ -81,7 +100,7 @@
                     },
                     "osDisk": {
                         "osType": "Windows",
-                        "name": "[concat(parameters('virtualMachines_vm_spoke1_prod_Public_01_name'), '_OsDisk_1_b768b99b9db5471f8e111b0a0ef5cfb4')]",
+                        "name": "[concat(parameters('vm_name'), '_OsDisk_1_b768b99b9db5471f8e111b0a0ef5cfb4')]",
                         "createOption": "FromImage",
                         "caching": "ReadWrite",
                         "managedDisk": {
@@ -94,7 +113,7 @@
                     "diskControllerType": "SCSI"
                 },
                 "osProfile": {
-                    "computerName": "vm-spoke1-prod-",
+                    "computerName": "[parameters('vm_name')]",
                     "adminUsername": "[parameters('adminUsername')]",
                     "adminPassword": "[parameters('adminPassword')]",
                     "windowsConfiguration": {
@@ -115,7 +134,7 @@
                 "networkProfile": {
                     "networkInterfaces": [
                         {
-                            "id": "[resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaces_vm_spoke1_prod_public_01420_name'))]",
+                            "id": "[resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaces_name'))]",
                             "properties": {
                                 "deleteOption": "Detach"
                             }
@@ -132,28 +151,28 @@
         {
             "type": "Microsoft.Network/routeTables/routes",
             "apiVersion": "2024-07-01",
-            "name": "[concat(parameters('routeTables_rt_Spoke1_prod_default_01_name'), '/default')]",
+            "name": "[concat(parameters('routeTables_name'), '/default')]",
             "dependsOn": [
-                "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_rt_Spoke1_prod_default_01_name'))]"
+                "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_name'))]"
             ],
             "properties": {
                 "addressPrefix": "0.0.0.0/0",
                 "nextHopType": "VirtualAppliance",
-                "nextHopIpAddress": "10.0.0.4"
+                "nextHopIpAddress": "[concat(parameters('routeTablesNexthopIpaddress'))]"
             }
         },
         {
             "type": "Microsoft.Network/virtualNetworks",
             "apiVersion": "2024-07-01",
-            "name": "[parameters('virtualNetworks_vnet_Spoke1_prod_network_01_name')]",
+            "name": "[parameters('spokevnet_name')]",
             "location": "japaneast",
             "dependsOn": [
-                "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_rt_Spoke1_prod_default_01_name'))]"
+                "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_name'))]"
             ],
             "properties": {
                 "addressSpace": {
                     "addressPrefixes": [
-                        "10.0.1.0/24"
+                        "[parameters('SpokevnetAddressPrefix')]"
                     ]
                 },
                 "encryption": {
@@ -164,13 +183,13 @@
                 "subnets": [
                     {
                         "name": "default",
-                        "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworks_vnet_Spoke1_prod_network_01_name'), 'default')]",
+                        "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('spokevnet_name'), 'default')]",
                         "properties": {
                             "addressPrefixes": [
-                                "10.0.1.0/27"
+                                "[concat(variables('SpokeIPbase'), '.0/27')]"
                             ],
                             "routeTable": {
-                                "id": "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_rt_Spoke1_prod_default_01_name'))]"
+                                "id": "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_name'))]"
                             },
                             "delegations": [],
                             "privateEndpointNetworkPolicies": "Disabled",
@@ -187,24 +206,24 @@
         {
             "type": "Microsoft.Network/networkInterfaces",
             "apiVersion": "2024-07-01",
-            "name": "[parameters('networkInterfaces_vm_spoke1_prod_public_01420_name')]",
+            "name": "[parameters('networkInterfaces_name')]",
             "location": "japaneast",
             "dependsOn": [
-                "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworks_vnet_Spoke1_prod_network_01_name'), 'default')]",
-                "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('networkSecurityGroups_vm_spoke1_prod_Public_01_nsg_name'))]"
+                "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('spokevnet_name'), 'default')]",
+                "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('nsg_name'))]"
             ],
             "kind": "Regular",
             "properties": {
                 "ipConfigurations": [
                     {
                         "name": "ipconfig1",
-                        "id": "[concat(resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaces_vm_spoke1_prod_public_01420_name')), '/ipConfigurations/ipconfig1')]",
+                        "id": "[concat(resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaces_name')), '/ipConfigurations/ipconfig1')]",
                         "type": "Microsoft.Network/networkInterfaces/ipConfigurations",
                         "properties": {
                             "privateIPAddress": "10.0.1.4",
                             "privateIPAllocationMethod": "Dynamic",
                             "subnet": {
-                                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworks_vnet_Spoke1_prod_network_01_name'), 'default')]"
+                                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('spokevnet_name'), 'default')]"
                             },
                             "primary": true,
                             "privateIPAddressVersion": "IPv4"
@@ -218,7 +237,7 @@
                 "enableIPForwarding": false,
                 "disableTcpStateTracking": false,
                 "networkSecurityGroup": {
-                    "id": "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('networkSecurityGroups_vm_spoke1_prod_Public_01_nsg_name'))]"
+                    "id": "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('nsg_name'))]"
                 },
                 "nicType": "Standard",
                 "auxiliaryMode": "None",
@@ -228,17 +247,17 @@
         {
             "type": "Microsoft.Network/virtualNetworks/subnets",
             "apiVersion": "2024-07-01",
-            "name": "[concat(parameters('virtualNetworks_vnet_Spoke1_prod_network_01_name'), '/default')]",
+            "name": "[concat(parameters('spokevnet_name'), '/default')]",
             "dependsOn": [
-                "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworks_vnet_Spoke1_prod_network_01_name'))]",
-                "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_rt_Spoke1_prod_default_01_name'))]"
+                "[resourceId('Microsoft.Network/virtualNetworks', parameters('spokevnet_name'))]",
+                "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_name'))]"
             ],
             "properties": {
                 "addressPrefixes": [
-                    "10.0.1.0/27"
+                    "[concat(variables('SpokeIPbase'), '.0/27')]"
                 ],
                 "routeTable": {
-                    "id": "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_rt_Spoke1_prod_default_01_name'))]"
+                    "id": "[resourceId('Microsoft.Network/routeTables', parameters('routeTables_name'))]"
                 },
                 "delegations": [],
                 "privateEndpointNetworkPolicies": "Disabled",
